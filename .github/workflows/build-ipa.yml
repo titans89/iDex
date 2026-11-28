@@ -1,0 +1,61 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.1 if available
+        run: |
+          xcodebuild -version
+          if [ -d /Applications/Xcode_27.1.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+            echo "Selected Xcode 27.1"
+            xcodebuild -version
+          fi
+
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive \
+            -project iDex.xcodeproj \
+            -scheme iDex \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/iDex.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R "build/iDex.xcarchive/Products/Applications/iDex.app" Payload/
+          ditto -c -k --keepParent Payload iDex.ipa
+          ls -lh iDex.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDex-unsigned
+          path: iDex.ipa
+          if-no-files-found: error
+
+      - name: Publish release with IPA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-$(date +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" iDex.ipa \
+            --title "iDex IPA $TAG" \
+            --notes "Unsigned IPA built by GitHub Actions from zihang-huang/iDex."
