@@ -17,17 +17,31 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Select Xcode 27.1 if available
+      - name: Show toolchain
         run: |
-          xcodebuild -version
-          if [ -d /Applications/Xcode_27.1.app ]; then
-            sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
-            echo "Selected Xcode 27.1"
+          {
+            echo "--- Xcode apps ---"
+            ls -d /Applications/Xcode*.app 2>/dev/null || true
+            echo "--- xcodebuild -version ---"
             xcodebuild -version
+            echo "--- SDKs ---"
+            xcodebuild -showsdks
+            echo "--- macOS ---"
+            sw_vers
+          } | tee build.log
+
+      - name: Select newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$NEWEST" ]; then
+            echo "Selecting $NEWEST"
+            sudo xcode-select -s "$NEWEST/Contents/Developer"
           fi
+          xcodebuild -version
 
       - name: Build app (unsigned, by target)
         run: |
+          set -o pipefail
           xcodebuild build \
             -project iDex.xcodeproj \
             -target iDex \
@@ -36,7 +50,7 @@ jobs:
             CONFIGURATION_BUILD_DIR="$PWD/build/app" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee -a build.log
 
       - name: Package IPA
         run: |
@@ -60,3 +74,13 @@ jobs:
           gh release create "$TAG" iDex.ipa \
             --title "iDex IPA $TAG" \
             --notes "Unsigned IPA built by GitHub Actions from zihang-huang/iDex."
+
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-log-$(date +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" build.log \
+            --title "Build log $TAG" \
+            --notes "xcodebuild log for failed run."
