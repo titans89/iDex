@@ -26,13 +26,14 @@ jobs:
             xcodebuild -version
           fi
 
-      - name: Archive (unsigned)
+      - name: Build app (unsigned, by target)
         run: |
-          xcodebuild archive \
+          xcodebuild build \
             -project iDex.xcodeproj \
-            -scheme iDex \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/iDex.xcarchive \
+            -target iDex \
+            -configuration Release \
+            -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$PWD/build/app" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO
@@ -40,7 +41,7 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R "build/iDex.xcarchive/Products/Applications/iDex.app" Payload/
+          cp -R "build/app/iDex.app" Payload/
           ditto -c -k --keepParent Payload iDex.ipa
           ls -lh iDex.ipa
 
